@@ -5,3 +5,4 @@ pydantic[email]>=2,<3
 python-jose[cryptography]>=3.3,<4
 passlib[bcrypt]>=1.7,<2
 bcrypt<4
+Pillow>=11,<13
