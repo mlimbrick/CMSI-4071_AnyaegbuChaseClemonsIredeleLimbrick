@@ -83,6 +83,19 @@ origin and set `COOKIE_SECURE=1` when TLS terminates at a reverse proxy.
 
 ### School email delivery
 
+To test school email verification locally without an SMTP relay, start the
+backend from `backend` with the virtual environment activated:
+
+```bash
+LOCAL_EMAIL_VERIFICATION=1 PUBLIC_APP_URL=http://localhost:5173 uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open the frontend at `http://localhost:5173`, sign in, and select **Send
+verification email** in **My m4rk3t**. Copy the verification link from the backend
+terminal into the same browser and select **Confirm school email**. This setting
+is for private local testing. The terminal link grants verification for the
+signed-in account, so keep it private. Leave this setting off for hosted use.
+
 New signups are open to LMU students with a `@lion.lmu.edu` address. USC and
 UCLA are marked coming soon. Existing accounts can still sign in and verify
 their saved school address. Verification confirms mailbox access.
@@ -115,6 +128,16 @@ single-use reset link. After a successful reset, existing sessions expire.
 This is a development prototype. Use a unique password for this app. The example listing images load from Unsplash and require internet access. SQLite is the default database. Vendors handle payment independently.
 
 ## Hosted pilot checklist
+
+The repository's root `render.yaml` defines a paid Render web service with a
+persistent SQLite disk. In Render, create a Blueprint from this repository to
+build the app and get a shared HTTPS URL. A new disk starts with an empty
+database, so teammates create their accounts on the hosted app.
+
+After Render assigns the URL, set `PUBLIC_APP_URL` on the service to that HTTPS
+origin. Add the SMTP settings from **School email delivery** when your relay is
+ready. Users can register and sign in before SMTP is configured. School email
+verification is required to publish services and request appointments.
 
 1. Build the frontend and run `uvicorn demo:app` behind an HTTPS reverse proxy so the UI and API share an origin. Put the database on persistent storage. Set a random `SECRET_KEY`, `COOKIE_SECURE=1`, `PUBLIC_APP_URL`, the SMTP variables, and `FRONTEND_ORIGINS` for the hosted origin. Configure request size limits and rate limits at the proxy. Startup adds fields to existing databases, so back up before upgrading and start one app instance first.
 2. Set `MODERATOR_EMAILS` to a comma-separated list of verified team accounts. Those accounts see **Moderation** in the navigation and can dismiss reports or hide the reported content.
