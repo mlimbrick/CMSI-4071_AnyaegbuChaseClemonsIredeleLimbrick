@@ -20,8 +20,8 @@ from jose import jwt, JWTError
 from passlib.context import CryptContext
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import create_engine, String, Integer, LargeBinary, ForeignKey, select, or_, inspect, text, update, UniqueConstraint, delete
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, Session, sessionmaker
+from sqlalchemy import create_engine, String, Integer, LargeBinary, ForeignKey, select, or_, inspect, text, update, UniqueConstraint, delete, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, Session, sessionmaker, selectinload
 from sqlalchemy.exc import IntegrityError
 
 DATABASE_URL = os.getenv('DATABASE_URL', f"sqlite:///{Path(__file__).parent / 'marketplace.db'}")
@@ -235,6 +235,10 @@ class ProfileIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     business_name: str = Field(default="", max_length=120)
     bio: str = Field(max_length=500)
+
+class BusinessIn(BaseModel):
+    business_name: str = Field(min_length=2, max_length=120)
+
 def user_out(u, public=False):
     data = {'id':u.id,'name':u.name,'email':u.email,'role':u.role,'campus':u.campus,'graduation_year':u.graduation_year,'business_name':u.business_name,'bio':u.bio}
     data['avatar_url'] = f'/api/users/{u.id}/profile-image?v={u.avatar.revision}' if u.avatar else None
@@ -389,6 +393,18 @@ def profile(body:ProfileIn,u:User=Depends(current_user),db:Session=Depends(db_se
     if u.role == 'vendor' and len(body.business_name.strip()) < 2:
         raise HTTPException(400, 'Business name must contain at least two characters')
     u.name=body.name;u.business_name=body.business_name if u.role == 'vendor' else None;u.bio=body.bio;db.commit();return user_out(u)
+
+@app.post('/me/business')
+def create_business(body: BusinessIn, user: User = Depends(current_user), db: Session = Depends(db_session)):
+    name = body.business_name.strip()
+    if len(name) < 2:
+        raise HTTPException(400, 'Business name must contain at least two characters')
+    # Only the first request can create the business. Retries return the existing account.
+    db.execute(update(User).where(User.id == user.id, User.role == 'customer')
+               .values(role='vendor', business_name=name))
+    db.commit()
+    return user_out(user)
+
 class ProfileImageIn(BaseModel):
     image: str = Field(max_length=2_796_204)
 
@@ -434,6 +450,27 @@ def get_profile_image(user_id: int, db: Session = Depends(db_session)):
         raise HTTPException(404, 'Profile photo not found')
     return Response(photo.content, media_type='image/jpeg',
                     headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+@app.get('/users')
+def search_users(search: str = '', campus: str = '', db: Session = Depends(db_session)):
+    term = search.strip().lower()
+    if not term:
+        return []
+    query = select(User).options(selectinload(User.avatar)).where(
+        User.profile_hidden.is_(False),
+        or_(func.lower(User.name).contains(term, autoescape=True),
+            func.lower(User.business_name).contains(term, autoescape=True)),
+    )
+    if campus:
+        query = query.where(User.campus == campus)
+    return [user_out(user, public=True) for user in db.scalars(query.order_by(User.name, User.id))]
+
+@app.get('/users/{user_id}')
+def public_profile(user_id: int, db: Session = Depends(db_session)):
+    user = db.get(User, user_id)
+    if not user or user.profile_hidden:
+        raise HTTPException(404, 'Profile not found')
+    return user_out(user, public=True)
 
 @app.get('/listings')
 def listings(search:str='',category:str='',campus:str='',db:Session=Depends(db_session)):
@@ -847,7 +884,7 @@ def report_content(body: ReportIn, user: User = Depends(current_user), db: Sessi
     if body.kind == 'listing':
         target = visible_listing(db, body.target_id)
         description = target.title
-    elif body.kind == 'profile' and target and target.role == 'vendor' and not target.profile_hidden:
+    elif body.kind == 'profile' and target and not target.profile_hidden:
         description = target.business_name or target.name
     elif body.kind == 'review' and target and target.rating and not target.review_hidden:
         description = f'{target.rating}/5 for {target.service}: {target.review or ""}'[:400]

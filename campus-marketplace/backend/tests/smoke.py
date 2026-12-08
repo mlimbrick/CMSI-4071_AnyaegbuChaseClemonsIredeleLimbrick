@@ -86,6 +86,15 @@ def check_app(origin, database, outbox):
     customer.call('/api/auth/register', 201, method='POST',
                   body=dict(credentials, email='demo-customer@lion.lmu.edu', name='Demo Customer'))
 
+    people, _ = visitor.call('/api/users?search=DEMO&campus=LMU')
+    assert {person['role'] for person in people} == {'customer', 'vendor'}
+    assert all('email' not in person and 'email_verified' not in person for person in people)
+    assert not visitor.call('/api/users?search=demo&campus=USC')[0]
+    assert not visitor.call('/api/users?search=%25')[0]
+    customer_id = next(person['id'] for person in people if person['role'] == 'customer')
+    assert visitor.call(f'/api/users/{customer_id}')[0]['name'] == 'Demo Customer'
+    visitor.call('/api/me/business', 401, method='POST', body={'business_name': 'Demo Studio'})
+
     customer_token = json.loads(outbox.read_text().splitlines()[-1])[1]
     customer.call('/api/auth/verify-email', 400, method='POST', body={'token': vendor_token})
 
@@ -140,6 +149,13 @@ def check_app(origin, database, outbox):
     booking_body = {'listing_id': listing['id'], 'slot_id': slot['id']}
     customer.call('/api/bookings', 403, method='POST', body=booking_body)
     customer.call('/api/auth/verify-email', method='POST', body={'token': customer_token})
+    customer.call('/api/me/business', 400, method='POST', body={'business_name': '  '})
+    business, _ = customer.call('/api/me/business', method='POST', body={'business_name': ' Demo Studio '})
+    assert business['role'] == 'vendor' and business['id'] == customer_id and business['email_verified']
+    retry, _ = customer.call('/api/me/business', method='POST', body={'business_name': 'Different Studio'})
+    assert retry['business_name'] == 'Demo Studio'
+    assert [person['id'] for person in visitor.call('/api/users?search=demo+studio')[0]] == [customer_id]
+    assert visitor.call(f'/api/vendors/{customer_id}')[0]['vendor']['business_name'] == 'Demo Studio'
     booking, _ = customer.call('/api/bookings', 201, method='POST', body=booking_body)
     customer.call('/api/bookings', 409, method='POST', body=booking_body)
     customer.call('/api/bookings', 409, method='POST',
@@ -207,6 +223,14 @@ assert not deliver_due(capture)
     vendor.call('/api/me', 401)
     vendor.call('/api/auth/login', 401, method='POST', body=credentials)
     vendor.call('/api/auth/login', method='POST', body=dict(credentials, password=reset['password']))
+
+    customer.call('/api/reports', 201, method='POST',
+                  body={'kind': 'profile', 'target_id': verified['id'], 'reason': 'Hide this test profile'})
+    reports, _ = customer.call('/api/moderation/reports')
+    report = next(row for row in reports if row['kind'] == 'profile')
+    customer.call(f'/api/moderation/reports/{report["id"]}', 204, method='PATCH', body={'action': 'hide'})
+    assert not visitor.call('/api/users?search=demo+vendor')[0]
+    visitor.call(f'/api/users/{verified["id"]}', 404)
 
 
 def main():

@@ -36,16 +36,16 @@ export function SchoolVerification<T extends SchoolProfile>({user, token, onUpda
         }
     }
 
-    return <section className="activity-section">
+    if (user.email_verified) return null;
+
+    return <section className="activity-section school-verification">
         <h2>School email</h2>
-        <p>{user.email} · {user.email_verified ? 'Verified' : 'Verification required'}</p>
-        {!user.email_verified && <>
-            <p>Verify your school email to publish services or request an appointment.</p>
-            <div className="activity-actions">
-                {token && <button className="primary" disabled={busy} onClick={() => submit(true)}>Confirm school email</button>}
-                <button className="secondary" disabled={busy} onClick={() => submit(false)}>Send verification email</button>
-            </div>
-        </>}
+        <p>{user.email} · Verification required</p>
+        <p>Verify your school email to publish services or request an appointment.</p>
+        <div className="activity-actions">
+            {token && <button className="primary" disabled={busy} onClick={() => submit(true)}>Confirm school email</button>}
+            <button className="secondary" disabled={busy} onClick={() => submit(false)}>Send verification email</button>
+        </div>
         {error && <p className="error" role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
     </section>;
