@@ -94,6 +94,18 @@ def check_app(origin, database, outbox):
     customer_id = next(person['id'] for person in people if person['role'] == 'customer')
     assert visitor.call(f'/api/users/{customer_id}')[0]['name'] == 'Demo Customer'
     visitor.call('/api/me/business', 401, method='POST', body={'business_name': 'Demo Studio'})
+    follow_path = f'/api/users/{customer_id}/follow'
+    visitor.call(follow_path, 401, method='PUT')
+    customer.call(follow_path, 400, method='PUT')
+    for _ in range(2):
+        summary, _ = vendor.call(follow_path, method='PUT')
+        assert summary == {'followers': 1, 'following': 0, 'followed_by_you': True}
+    assert visitor.call(follow_path)[0] == {'followers': 1, 'following': 0, 'followed_by_you': False}
+    vendor_follow_path = f'/api/users/{session["user"]["id"]}/follow'
+    assert vendor.call(vendor_follow_path)[0]['following'] == 1
+    for _ in range(2):
+        assert vendor.call(follow_path, method='DELETE')[0]['followers'] == 0
+    customer.call(vendor_follow_path, method='PUT')
 
     customer_token = json.loads(outbox.read_text().splitlines()[-1])[1]
     customer.call('/api/auth/verify-email', 400, method='POST', body={'token': vendor_token})
@@ -107,8 +119,9 @@ def check_app(origin, database, outbox):
 
     image = BytesIO()
     Image.new('RGB', (600, 600), color='maroon').save(image, format='PNG')
+    upload = base64.b64encode(image.getvalue()).decode()
     vendor.call('/api/me/profile-image', 400, method='PUT', body={'image': 'not-base64'})
-    vendor.call('/api/me/profile-image', method='PUT', body={'image': base64.b64encode(image.getvalue()).decode()})
+    vendor.call('/api/me/profile-image', method='PUT', body={'image': upload})
     public, _ = visitor.call(f'/api/vendors/{verified["id"]}')
     assert 'email' not in public['vendor']
     avatar_url = public['vendor']['avatar_url']
@@ -119,21 +132,39 @@ def check_app(origin, database, outbox):
     vendor.call('/api/me/profile-image', method='DELETE')
     visitor.call(avatar_url, 404)
 
-    listing, _ = vendor.call('/api/listings', 201, method='POST', body=data)
+    vendor.call('/api/listings', 400, method='POST', body=data)
+    vendor.call('/api/listings', 400, method='POST', body=dict(data, photo='invalid-image'))
+    draft, _ = vendor.call('/api/listings', 201, method='POST', body=dict(data, active=False))
+    assert not draft['has_uploaded_photo']
+    draft_path = f'/api/listings/{draft["id"]}'
+    vendor.call(draft_path + '/visibility', 400, method='PATCH', body={'active': True})
+    vendor.call(draft_path, 400, method='PUT', body=data | {'active': True})
+    listing, _ = vendor.call(draft_path, method='PUT', body=dict(data, active=True, photo=upload))
+    assert listing['has_uploaded_photo']
+    service_photo, service_headers = visitor.call(listing['image'])
+    assert service_headers.get_content_type() == 'image/jpeg'
+    with Image.open(BytesIO(service_photo)) as uploaded:
+        assert uploaded.size == (600, 600)
     path = f'/api/listings/{listing["id"]}'
     search = '/api/listings?search=algebra&category=Tutoring&campus=LMU'
     assert [row['id'] for row in visitor.call(search)[0]] == [listing['id']]
+    by_owner, listing_headers = visitor.call('/api/listings?search=demo+vendor')
+    assert [row['id'] for row in by_owner] == [listing['id']]
+    assert listing_headers['Cache-Control'] == 'no-store'
     assert not visitor.call(search.replace('LMU', 'USC'))[0]
     vendor.call(path, method='PUT', body=dict(data, location='Student center'))
     assert visitor.call(search)[0][0]['location'] == 'Student center'
+    assert visitor.call(search)[0][0]['image'] == listing['image']
     customer.call(path + '/visibility', 403, method='PATCH', body={'active': False})
     vendor.call(path + '/visibility', method='PATCH', body={'active': False})
     assert not visitor.call(search)[0]
+    visitor.call(listing['image'], 404)
+    vendor.call(listing['image'])
     assert vendor.call('/api/my/listings')[0][0]['active'] is False
     vendor.call(path + '/visibility', method='PATCH', body={'active': True})
     assert len(visitor.call(search)[0]) == 1
     second, _ = vendor.call('/api/listings', 201, method='POST',
-                            body=dict(data, title='Campus Calculus', duration_minutes=60))
+                            body=dict(data, title='Campus Calculus', duration_minutes=60, photo=upload))
     other_path = f'/api/listings/{second["id"]}'
     starts_at = datetime.now(timezone.utc) + timedelta(hours=20)
 
@@ -231,6 +262,8 @@ assert not deliver_due(capture)
     customer.call(f'/api/moderation/reports/{report["id"]}', 204, method='PATCH', body={'action': 'hide'})
     assert not visitor.call('/api/users?search=demo+vendor')[0]
     visitor.call(f'/api/users/{verified["id"]}', 404)
+    visitor.call(vendor_follow_path, 404)
+    assert customer.call(follow_path)[0]['following'] == 0
 
 
 def main():

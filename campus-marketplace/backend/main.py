@@ -55,6 +55,11 @@ class ProfileImage(Base):
     content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     revision: Mapped[str] = mapped_column(String(64))
 
+class Follow(Base):
+    __tablename__ = 'follows'
+    follower_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
+    followed_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True, index=True)
+
 class Listing(Base):
     __tablename__ = 'listings'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -69,6 +74,14 @@ class Listing(Base):
     duration_minutes: Mapped[int] = mapped_column(default=30, server_default='30')
     moderated: Mapped[bool] = mapped_column(default=False, server_default=text('false'))
     vendor: Mapped[User] = relationship(back_populates='listings')
+    photo: Mapped[Optional['ListingPhoto']] = relationship(cascade='all, delete-orphan')
+
+class ListingPhoto(Base):
+    __tablename__ = 'listing_photos'
+    listing_id: Mapped[int] = mapped_column(ForeignKey('listings.id'), primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    revision: Mapped[str] = mapped_column(String(64))
+
 class Availability(Base):
     __tablename__ = 'availability'
     __table_args__ = (UniqueConstraint('vendor_id', 'starts_at'),)
@@ -179,9 +192,10 @@ async def protect_cookie_requests(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     path = request.url.path.removeprefix(request.scope.get('root_path', ''))
-    if not is_auth_form(request) and path not in {'/auth/verify-email', '/me/profile-image'}:
+    listing_write = request.method in {'POST', 'PUT'} and (path == '/listings' or path.startswith('/listings/'))
+    if not is_auth_form(request) and not listing_write and path not in {'/auth/verify-email', '/me/profile-image'}:
         return await request_validation_exception_handler(request, exc)
-    # FastAPI's default validation response can echo submitted credentials.
+    # FastAPI's default validation response can echo submitted credentials or photos.
     detail = [{'loc': error['loc'], 'msg': error['msg']} for error in exc.errors()]
     return JSONResponse({'detail': detail}, status_code=422)
 
@@ -198,6 +212,15 @@ def current_user(request: Request, credentials: Optional[HTTPAuthorizationCreden
     if data.get('version', 0) != user.session_version:
         raise HTTPException(401, 'Session expired. Log in again.')
     return user
+
+def optional_user(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+                  db: Session = Depends(db_session)):
+    try:
+        return current_user(request, credentials, db)
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
+        return None
 class Login(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1)
@@ -227,6 +250,7 @@ class ListingIn(BaseModel):
     price: int = Field(ge=0, le=1000000)
     location: str = Field(min_length=2, max_length=120)
     image: str = ''
+    photo: Optional[str] = Field(default=None, max_length=2_796_204)
     active: bool = True
     duration_minutes: int = Field(default=30, ge=10, le=480)
 class ListingVisibility(BaseModel):
@@ -249,7 +273,8 @@ def user_out(u, public=False):
         data['can_moderate'] = can_moderate(u)
     return data
 def listing_out(l):
-    return {'id':l.id,'vendor_id':l.vendor_id,'vendor_name':l.vendor.business_name or l.vendor.name,'campus':l.vendor.campus,'title':l.title,'description':l.description,'category':l.category,'price':l.price,'location':l.location,'image':l.image,'active':l.active,'duration_minutes':l.duration_minutes,'moderated':l.moderated}
+    image = f'/api/listings/{l.id}/photo?v={l.photo.revision}' if l.photo else l.image
+    return {'id':l.id,'vendor_id':l.vendor_id,'vendor_name':l.vendor.business_name or l.vendor.name,'owner_name':l.vendor.name,'campus':l.vendor.campus,'title':l.title,'description':l.description,'category':l.category,'price':l.price,'location':l.location,'image':image,'has_uploaded_photo':l.photo is not None,'active':l.active,'duration_minutes':l.duration_minutes,'moderated':l.moderated}
 def secure_cookie(request: Request) -> bool:
     return request.url.scheme == 'https' or os.getenv('COOKIE_SECURE') == '1'
 
@@ -408,23 +433,26 @@ def create_business(body: BusinessIn, user: User = Depends(current_user), db: Se
 class ProfileImageIn(BaseModel):
     image: str = Field(max_length=2_796_204)
 
-@app.put('/me/profile-image')
-def upload_profile_image(body: ProfileImageIn, user: User = Depends(current_user), db: Session = Depends(db_session)):
+def encode_photo(image: str, max_edge: int):
     try:
-        raw = base64.b64decode(body.image, validate=True)
+        raw = base64.b64decode(image, validate=True)
         if len(raw) > 2 * 1024 * 1024:
             raise HTTPException(413, 'Choose a photo under 2 MB')
         with Image.open(BytesIO(raw), formats=['JPEG', 'PNG', 'WEBP']) as photo:
             if photo.width * photo.height > 16_000_000 or getattr(photo, 'is_animated', False):
                 raise HTTPException(400, 'Choose a still photo under 16 megapixels')
             photo = ImageOps.exif_transpose(photo)
-            photo.thumbnail((512, 512))
+            photo.thumbnail((max_edge, max_edge))
             output = BytesIO()
             photo.convert('RGB').save(output, format='JPEG', quality=86)
         content = output.getvalue()
     except (UnidentifiedImageError, Image.DecompressionBombError, ValueError, OSError):
         raise HTTPException(400, 'Choose a valid JPEG, PNG, or WebP photo')
-    revision = sha256(content).hexdigest()
+    return content, sha256(content).hexdigest()
+
+@app.put('/me/profile-image')
+def upload_profile_image(body: ProfileImageIn, user: User = Depends(current_user), db: Session = Depends(db_session)):
+    content, revision = encode_photo(body.image, 512)
     if user.avatar:
         user.avatar.content = content
         user.avatar.revision = revision
@@ -465,38 +493,125 @@ def search_users(search: str = '', campus: str = '', db: Session = Depends(db_se
         query = query.where(User.campus == campus)
     return [user_out(user, public=True) for user in db.scalars(query.order_by(User.name, User.id))]
 
-@app.get('/users/{user_id}')
-def public_profile(user_id: int, db: Session = Depends(db_session)):
+def visible_profile(db: Session, user_id: int):
     user = db.get(User, user_id)
     if not user or user.profile_hidden:
         raise HTTPException(404, 'Profile not found')
-    return user_out(user, public=True)
+    return user
+
+@app.get('/users/{user_id}')
+def public_profile(user_id: int, db: Session = Depends(db_session)):
+    return user_out(visible_profile(db, user_id), public=True)
+
+def follow_summary(db: Session, user_id: int, viewer: Optional[User]):
+    followers = db.scalar(select(func.count()).select_from(Follow)
+                          .join(User, User.id == Follow.follower_id)
+                          .where(Follow.followed_id == user_id, User.profile_hidden.is_(False)))
+    following = db.scalar(select(func.count()).select_from(Follow)
+                          .join(User, User.id == Follow.followed_id)
+                          .where(Follow.follower_id == user_id, User.profile_hidden.is_(False)))
+    return {'followers': followers, 'following': following,
+            'followed_by_you': viewer is not None and db.get(Follow, (viewer.id, user_id)) is not None}
+
+@app.get('/users/{user_id}/follow')
+def get_follow_summary(user_id: int, response: Response, viewer: Optional[User] = Depends(optional_user),
+                       db: Session = Depends(db_session)):
+    if viewer is None or viewer.id != user_id:
+        visible_profile(db, user_id)
+    response.headers['Cache-Control'] = 'no-store'
+    return follow_summary(db, user_id, viewer)
+
+@app.put('/users/{user_id}/follow')
+def follow_user(user_id: int, viewer: User = Depends(current_user), db: Session = Depends(db_session)):
+    if viewer.id == user_id:
+        raise HTTPException(400, 'You cannot follow your own account')
+    if viewer.profile_hidden:
+        raise HTTPException(403, 'Your profile is hidden')
+    visible_profile(db, user_id)
+    db.add(Follow(follower_id=viewer.id, followed_id=user_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.get(Follow, (viewer.id, user_id)) is None:
+            raise
+    return follow_summary(db, user_id, viewer)
+
+@app.delete('/users/{user_id}/follow')
+def unfollow_user(user_id: int, viewer: User = Depends(current_user), db: Session = Depends(db_session)):
+    visible_profile(db, user_id)
+    db.execute(delete(Follow).where(Follow.follower_id == viewer.id, Follow.followed_id == user_id))
+    db.commit()
+    return follow_summary(db, user_id, viewer)
 
 @app.get('/listings')
-def listings(search:str='',category:str='',campus:str='',db:Session=Depends(db_session)):
-    q=select(Listing).join(User).where(Listing.active.is_(True), Listing.moderated.is_(False), User.profile_hidden.is_(False))
-    if search: q=q.where(or_(Listing.title.ilike(f'%{search}%'),Listing.description.ilike(f'%{search}%'),User.business_name.ilike(f'%{search}%')))
+def listings(response: Response, search:str='',category:str='',campus:str='',db:Session=Depends(db_session)):
+    response.headers['Cache-Control'] = 'no-store'
+    q=select(Listing).options(selectinload(Listing.photo)).join(User).where(Listing.active.is_(True), Listing.moderated.is_(False), User.profile_hidden.is_(False))
+    if search:
+        term = search.strip().lower()
+        q = q.where(or_(*(func.lower(column).contains(term, autoescape=True) for column in
+                          (Listing.title, Listing.description, Listing.category, User.business_name, User.name))))
     if category: q=q.where(Listing.category==category)
     if campus: q=q.where(User.campus==campus)
     return [listing_out(l) for l in db.scalars(q.order_by(Listing.id.desc())).all()]
 @app.get('/my/listings')
 def my_listings(u:User=Depends(current_user),db:Session=Depends(db_session)):
-    return [listing_out(l) for l in db.scalars(select(Listing).where(Listing.vendor_id==u.id).order_by(Listing.id.desc())).all()]
+    return [listing_out(l) for l in db.scalars(select(Listing).options(selectinload(Listing.photo)).where(Listing.vendor_id==u.id).order_by(Listing.id.desc())).all()]
+
+@app.get('/listings/{listing_id}/photo')
+def listing_photo(listing_id: int, viewer: Optional[User] = Depends(optional_user), db: Session = Depends(db_session)):
+    listing = db.get(Listing, listing_id)
+    if not listing or not listing.photo:
+        raise HTTPException(404, 'Photo not found')
+    if viewer is None or viewer.id != listing.vendor_id:
+        visible_listing(db, listing_id)
+    return Response(listing.photo.content, media_type='image/jpeg',
+                    headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+def require_public_vendor(user: User):
+    require_verified_email(user)
+    if user.profile_hidden:
+        raise HTTPException(403, 'Your profile is hidden from Discover')
+
+def require_listing_photo(has_photo: bool):
+    if not has_photo:
+        raise HTTPException(400, 'Upload a service photo before publishing')
+
+def set_listing_photo(listing: Listing, image: str):
+    content, revision = encode_photo(image, 1200)
+    if listing.photo:
+        listing.photo.content = content
+        listing.photo.revision = revision
+    else:
+        listing.photo = ListingPhoto(content=content, revision=revision)
+
 @app.post('/listings',status_code=201)
 def create_listing(body:ListingIn,u:User=Depends(current_user),db:Session=Depends(db_session)):
     if u.role!='vendor':raise HTTPException(403,'Vendor account required')
-    if body.active: require_verified_email(u)
-    l=Listing(vendor_id=u.id,**body.model_dump());db.add(l);db.commit();db.refresh(l);return listing_out(l)
+    if body.active:
+        require_public_vendor(u)
+        require_listing_photo(bool(body.photo))
+    listing = Listing(vendor_id=u.id, **body.model_dump(exclude={'photo'}))
+    if body.photo:
+        set_listing_photo(listing, body.photo)
+    db.add(listing)
+    db.commit()
+    return listing_out(listing)
 @app.put('/listings/{listing_id}')
 def update_listing(listing_id:int,body:ListingIn,u:User=Depends(current_user),db:Session=Depends(db_session)):
     l=db.get(Listing,listing_id)
     if not l:raise HTTPException(404,'Listing not found')
     if l.vendor_id!=u.id:raise HTTPException(403,'Not your listing')
     active = body.active if 'active' in body.model_fields_set else l.active
-    if active and not l.active: require_verified_email(u)
+    if active and not l.active:
+        require_public_vendor(u)
+        require_listing_photo(bool(body.photo or l.photo))
     if active and l.moderated:
         raise HTTPException(403, 'This service was hidden by moderation')
-    for key,value in body.model_dump(exclude_unset=True).items():setattr(l,key,value)
+    if body.photo:
+        set_listing_photo(l, body.photo)
+    for key,value in body.model_dump(exclude_unset=True, exclude={'photo'}).items():setattr(l,key,value)
     db.commit();return listing_out(l)
 @app.delete('/listings/{listing_id}',status_code=204)
 def delete_listing(listing_id:int,u:User=Depends(current_user),db:Session=Depends(db_session)):
@@ -518,9 +633,10 @@ def change_listing_visibility(
     if listing.vendor_id != user.id:
         raise HTTPException(403, 'Not your listing')
     if body.active:
-        require_verified_email(user)
+        require_public_vendor(user)
         if listing.moderated:
             raise HTTPException(403, 'This service was hidden by moderation')
+        require_listing_photo(listing.photo is not None)
     listing.active = body.active
     db.commit()
     return listing_out(listing)
