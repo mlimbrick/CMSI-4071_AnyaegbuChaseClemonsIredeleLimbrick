@@ -1,4 +1,4 @@
-import {FormEvent, useState} from 'react';
+import {FormEvent, useEffect, useState} from 'react';
 import {request} from './api';
 
 type AvatarProfile = {name: string; avatar_url?: string | null};
@@ -9,6 +9,64 @@ export function Avatar({profile, className}: {profile: AvatarProfile; className:
     return <div className={className} aria-hidden="true">
         {profile.avatar_url ? <img src={profile.avatar_url} alt=""/> : initials}
     </div>;
+}
+
+type FollowSummary = {followers: number; following: number; followed_by_you: boolean};
+
+export function ProfileFollows({profileId, viewerId, onLogIn}: {
+    profileId: number;
+    viewerId?: number;
+    onLogIn: () => void;
+}) {
+    const [summary, setSummary] = useState<FollowSummary | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
+    const path = '/users/' + profileId + '/follow';
+
+    useEffect(() => {
+        let current = true;
+        request(path).then(result => {
+            if (current) setSummary(result);
+        }).catch(err => {
+            if (current) setError(err.message);
+        });
+        return () => { current = false; };
+    }, [path, attempt]);
+
+    async function toggleFollow() {
+        if (!viewerId) {
+            onLogIn();
+            return;
+        }
+        if (!summary || busy) return;
+        setBusy(true);
+        setError('');
+        try {
+            setSummary(await request(path, summary.followed_by_you ? 'DELETE' : 'PUT'));
+        } catch (err) {
+            setError((err as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <section className="social-stats" aria-label="Followers and following">
+        <div><strong>{summary?.followers ?? '—'}</strong><span>Followers</span></div>
+        <div><strong>{summary?.following ?? '—'}</strong><span>Following</span></div>
+        {viewerId !== profileId && <div className="follow-action">
+            <button className={summary?.followed_by_you ? 'secondary' : 'primary'}
+                disabled={busy || (!!viewerId && !summary)} onClick={toggleFollow}>
+                {summary?.followed_by_you ? 'Unfollow' : 'Follow'}
+            </button>
+        </div>}
+        {error && <div className="follow-action error" role="alert">
+            {error}{!summary && <> <button className="text-button" onClick={() => {
+                setError('');
+                setAttempt(current => current + 1);
+            }}>Retry</button></>}
+        </div>}
+    </section>;
 }
 
 export function SchoolVerification<T extends SchoolProfile>({user, token, onUpdate}: {
@@ -51,6 +109,16 @@ export function SchoolVerification<T extends SchoolProfile>({user, token, onUpda
     </section>;
 }
 
+export function readPhoto(file: File) {
+    if (file.size > 2 * 1024 * 1024) throw new Error('Choose a JPEG, PNG, or WebP photo under 2 MB.');
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1]);
+        reader.onerror = () => reject(new Error('Could not read the selected photo.'));
+        reader.readAsDataURL(file);
+    });
+}
+
 export function ProfilePhoto<T extends AvatarProfile>({user, onUpdate}: {user: T; onUpdate: (user: T) => void}) {
     const [file, setFile] = useState<File | null>(null);
     const [error, setError] = useState('');
@@ -67,13 +135,8 @@ export function ProfilePhoto<T extends AvatarProfile>({user, onUpdate}: {user: T
                 setMessage('Profile photo removed.');
                 return;
             }
-            if (!file || file.size > 2 * 1024 * 1024) throw new Error('Choose a JPEG, PNG, or WebP photo under 2 MB.');
-            const image = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result).split(',')[1]);
-                reader.onerror = () => reject(new Error('Could not read the selected photo.'));
-                reader.readAsDataURL(file);
-            });
+            if (!file) throw new Error('Choose a photo to upload.');
+            const image = await readPhoto(file);
             onUpdate(await request('/me/profile-image', 'PUT', {image}));
             form.reset();
             setFile(null);
