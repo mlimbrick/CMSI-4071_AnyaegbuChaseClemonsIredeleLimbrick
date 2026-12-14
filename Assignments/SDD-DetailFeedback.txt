@@ -1,0 +1,397 @@
+
+Documentation Feedback ~ Deliverable #5
+Software Design Document ~ Detailed Design
+CMSI 4071 Fall 2026
+==========================================
+
+DETAILED CSC AND CSU DESCRIPTIONS:
+   Strengths
+      Clearly identifies the five CSCs.
+      Provides a useful mapping from CSCs to implementation units.
+      Distinguishes classes from functions and other software units.
+      Correctly identifies logical versus physical components.
+      Provides a good explanation of implementation organization.
+      Maintains consistency with the architectural decomposition.
+   Suggestions
+      Expand the CSC/CSU hierarchy to show all significant units.
+      Identify dependencies among CSUs more explicitly.
+      Include a concise hierarchy diagram.
+      Clarify which CSUs are intended to become independent modules.
+      Explain why the implementation consolidates responsibilities that
+         were architecturally separated.
+
+DETAILED CLASS DESCRIPTIONS:
+   Strengths
+      Provides individual descriptions of seven Python classes.
+      Identifies class responsibilities.
+      Includes fields, types, validation, and defaults.
+      Distinguishes framework-provided behavior from custom methods.
+      Correctly identifies React components as functions rather than
+         conventional classes.
+      Includes a separate description of non-class software units.
+   Suggestions
+      The class descriptions are generally strong for data classes, but
+         less complete for behavioral components.
+      Provide more detailed descriptions of important functions.
+      Include preconditions, postconditions, and exceptions.
+      Explain class relationships beyond ORM inheritance.
+      Include frontend state transitions and event-handler behavior.
+      Consider organizing behavioral CSUs into separate subsections.
+   6.3.1.1 BASE
+      Strengths
+         Correctly identifies the SQLAlchemy declarative superclass.
+         Clearly explains inherited ORM behavior.
+         Does not invent application-specific methods.
+      Suggestions
+         Clarify how Base metadata participates in schema creation.
+         Explain the relationship between Base and database initialization.
+   6.3.1.2 LOGIN
+      Strengths
+         Clearly defines the login request structure.
+         Correctly identifies Pydantic validation.
+         Separates request validation from authentication logic.
+      Suggestions
+         Include explicit authentication preconditions.
+         Define behavior for missing or malformed credentials.
+         Explain how validation failures propagate to the client.
+   6.3.1.3 PROFILEIN
+      Strengths
+         Clearly defines editable profile fields.
+         Includes validation constraints.
+         Distinguishes customer and vendor behavior.
+      Suggestions
+         Clarify why some fields are required during updates.
+         Explain behavior when optional profile information is omitted.
+         Specify authorization and persistence postconditions.
+   6.3.1.4 REGISTER
+      Strengths
+         Comprehensive field definitions.
+         Clearly identifies validation constraints.
+         Separates schema validation from route-level checks.
+         Explains password hashing and role validation.
+      Suggestions
+         Include the complete registration algorithm.
+         Clarify duplicate-email handling under concurrent requests.
+         Explain how campus values are validated.
+         Distinguish email-format checking from verified ownership.
+   6.3.1.5 LISTINGIN
+      Strengths
+         Clearly defines listing input fields.
+         Includes useful field constraints.
+         Correctly specifies price representation in cents.
+         Supports both creation and editing.
+      Suggestions
+         Clarify why the same structure is used for create and update.
+         Define handling of omitted fields during updates.
+         Explain category validation.
+         Specify image URL validation requirements.
+         Clarify whether active status may be changed independently.
+   6.3.1.6 USER
+      Strengths
+         Comprehensive ORM field definitions.
+         Clearly identifies account and vendor information.
+         Includes uniqueness and relationship constraints.
+         Properly distinguishes password hashes from public data.
+      Suggestions
+         Explain the decision to combine vendor profile information with
+            account information despite the architectural separation.
+         Clarify database-level role constraints.
+         Discuss account deletion and cascading effects.
+         Define privacy rules for public profile serialization.
+   6.3.1.7 LISTING
+      Strengths
+         Clear ORM representation.
+         Appropriate ownership relationship.
+         Includes visibility state.
+         Clearly identifies foreign-key relationships.
+      Suggestions
+         Specify database constraints for price and category.
+         Explain ownership-validation behavior.
+         Clarify deletion semantics.
+         Discuss concurrent updates to the same listing.
+   NON-CLASS CSUs AND METHODS
+      Strengths
+         One of the strongest parts of the section.
+         Correctly documents functional software units.
+         Includes important frontend and backend operations.
+         Clearly distinguishes functions from classes.
+      Suggestions
+         This material deserves greater detail.
+         Provide individual descriptions for major route functions.
+         Describe React event handlers more thoroughly.
+         Specify inputs, outputs, exceptions, and side effects.
+         Include algorithms for filtering, validation, and navigation.
+         Explain how frontend state is synchronized after mutations.
+
+DETAILED INTERFACE DESCRIPTIONS:
+   Strengths
+      Very strong overall section.
+      Clearly identifies communication mechanisms.
+      Includes detailed REST endpoint contracts.
+      Describes authentication and authorization.
+      Includes error-response semantics.
+      Distinguishes development and production configurations.
+   Suggestions
+      Add representative request and response examples.
+      Define complete JSON schemas for important endpoints.
+      Include explicit interface preconditions and postconditions.
+      Discuss timeout and network-failure behavior.
+      Clarify API versioning expectations.
+   6.3.2.1 CLIENT-TO-API INTERFACE
+      Strengths
+         Clearly defines HTTP communication.
+         Includes authorization headers.
+         Documents session-storage behavior.
+         Explains development proxy configuration.
+         Defines basic error handling.
+      Suggestions
+         Include request timeout behavior.
+         Explain recovery after network interruption.
+         Clarify handling of expired sessions.
+         Discuss security implications of browser token storage.
+   6.3.2.2 REST ENDPOINT CONTRACTS
+      Strengths
+         One of the strongest subsections.
+         Documents all eleven implemented endpoints.
+         Clearly identifies authentication requirements.
+         Includes HTTP status codes.
+         Specifies major request and response types.
+      Suggestions
+         Include sample JSON requests and responses.
+         Define complete response schemas.
+         Specify error-response structures consistently.
+         Clarify authorization checks for each mutation.
+         Include transaction and rollback behavior where relevant.
+   6.3.2.3 INTERNAL CONTROL AND DATA FLOW
+      Strengths
+         Clearly identifies major function calls.
+         Shows interaction between validation, authentication, persistence,
+            and serialization.
+         Consistent with the layered architecture.
+      Suggestions
+         Expand this section substantially.
+         Describe the internal processing of each major workflow.
+         Include detailed control flow for registration.
+         Include detailed control flow for listing updates and deletion.
+         Clarify transaction boundaries.
+         Discuss synchronization between frontend state and server data.
+   6.3.2.4 ERROR AND AUTHORIZATION SEMANTICS
+      Strengths
+         Strong description of HTTP error categories.
+         Clearly distinguishes authentication and authorization.
+         Correctly places authorization on the server.
+         Identifies unsupported functionality explicitly.
+      Suggestions
+         Define a consistent error-response format.
+         Clarify behavior for unexpected server exceptions.
+         Discuss database constraint violations.
+         Explain recovery after failed transactions.
+         Include handling of concurrent listing modifications.
+   6.3.2.5 DEPLOYMENT AND EXTERNAL SOFTWARE INTERFACES
+      Strengths
+         Comprehensive dependency inventory.
+         Clearly describes development configuration.
+         Identifies database portability.
+         Distinguishes configured dependencies from verified deployment.
+      Suggestions
+         Much of this material belongs in configuration documentation.
+         Focus more on external interface behavior.
+         Clarify production deployment requirements.
+         Discuss security and availability implications.
+
+DETAILED DATA STRUCTURE DESCRIPTIONS:
+   Strengths
+      Strong overall data-structure coverage.
+      Includes TypeScript domain types.
+      Defines request and response structures.
+      Describes collection organization.
+      Explains price and authentication representations.
+      Maintains consistency with database entities.
+   Suggestions
+      Include a consolidated data dictionary.
+      Define required and optional fields consistently.
+      Add representative JSON examples.
+      Specify invariants for important collections.
+      Clarify ownership of frontend state.
+      Discuss how stale data is detected and refreshed.
+   6.3.3.1 CLIENT DOMAIN TYPES
+      Strengths
+         Clearly defines User and Listing types.
+         Includes composite vendor-profile structures.
+         Defines authentication results.
+         Explains collection responsibilities.
+      Suggestions
+         Distinguish public and authenticated user types.
+         Avoid exposing unnecessary private fields.
+         Clarify nullable versus optional properties.
+         Explain whether runtime validation accompanies TypeScript types.
+   6.3.3.2 REQUEST PAYLOADS AND SERVER SERIALIZATION
+      Strengths
+         Clear separation of DTOs and ORM entities.
+         Explicit serialization functions.
+         Password hashes are excluded from responses.
+         Good description of public listing data.
+      Suggestions
+         Define separate public and private user serializers.
+         Avoid exposing vendor email addresses unnecessarily.
+         Include complete serialized examples.
+         Specify serialization behavior for missing values.
+   6.3.3.3 SEARCH AND DISPLAY COLLECTIONS
+      Strengths
+         Clearly describes database filtering.
+         Explains client-side filtering.
+         Distinguishes real and example listings.
+         Documents UI-state structures.
+      Suggestions
+         Clarify the ordering of merged real and example listings.
+         Discuss duplicate handling.
+         Explain behavior for large result sets.
+         Describe pagination or result-limiting strategy.
+         Clarify synchronization after listing modifications.
+   6.3.3.4 PRICE, TIME, AND SECURITY DATA
+      Strengths
+         Excellent price representation.
+         Clearly defines JWT contents.
+         Documents browser session storage.
+         Explains password-storage behavior.
+         Explicitly identifies absent scheduling structures.
+      Suggestions
+         Clarify rounding behavior for invalid monetary input.
+         Discuss token-expiration handling.
+         Explain token invalidation after account changes.
+         Include security considerations for script-readable storage.
+
+DETAILED DESIGN DIAGRAMS:
+   Strengths
+      Excellent diagram variety.
+      Includes use-case, package, class, sequence, and activity views.
+      Diagrams are consistent with the described implementation.
+      Good distinction between actual and conceptual components.
+      Appropriate level of detail in ORM and DTO diagrams.
+   Suggestions
+      Add more detailed behavioral diagrams.
+      Include state-transition diagrams for important workflows.
+      Cross-reference diagrams throughout the detailed descriptions.
+      Ensure diagram notation is consistently UML-compliant.
+      Add diagrams for error and recovery scenarios.
+   FIGURE 1: IMPLEMENTED USE-CASE DIAGRAM
+      Strengths
+         Clearly identifies guest, customer, and vendor roles.
+         Captures implemented functionality.
+         Appropriate system boundary.
+      Suggestions
+         Clarify actor-generalization relationships.
+         Include account-management interactions more explicitly.
+   FIGURE 2: LOGICAL PACKAGE / CSC DEPENDENCY DIAGRAM
+      Strengths
+         Excellent consistency with architectural decomposition.
+         Clearly illustrates dependency direction.
+         Makes logical CSC boundaries visible.
+      Suggestions
+         Distinguish logical components from actual source modules more
+            prominently.
+         Show major interfaces between components.
+   FIGURE 3: DETAILED ORM CLASS DIAGRAM
+      Strengths
+         One of the strongest diagrams.
+         Includes attributes and types.
+         Shows inheritance and associations.
+         Represents the User–Listing relationship clearly.
+      Suggestions
+         Include database constraints more explicitly.
+         Clarify cascade-delete behavior.
+         Use standard UML generalization notation consistently.
+   FIGURE 4: PYDANTIC DTO CLASS DIAGRAM
+      Strengths
+         Clear representation of request models.
+         Includes field constraints.
+         Shows inheritance from BaseModel.
+      Suggestions
+         Include relationships between DTOs and API operations.
+         Distinguish request and response DTOs.
+   FIGURE 5: LOGIN SEQUENCE DIAGRAM
+      Strengths
+         Clear authentication workflow.
+         Shows password verification.
+         Includes session persistence.
+      Suggestions
+         Add explicit invalid-credential alternative.
+         Show expired-session behavior.
+         Separate database access from password verification.
+   FIGURE 6: VENDOR LISTING CREATION SEQUENCE
+      Strengths
+         Excellent representation of a major workflow.
+         Clearly shows authorization.
+         Includes persistence and frontend refresh.
+      Suggestions
+         Add validation-failure alternatives.
+         Include database-commit failure handling.
+         Clarify transaction ownership.
+   FIGURE 7: LISTING CREATION ACTIVITY DIAGRAM
+      Strengths
+         Clear processing sequence.
+         Includes authorization decisions.
+         Shows success and failure paths.
+      Suggestions
+         Use distinct branches for authentication and validation errors.
+         Include database-failure behavior.
+         Clarify rollback responsibilities.
+
+DATABASE DESIGN AND DESCRIPTION:
+   Not done.  Freebie.
+
+
+----------------------------------------------
+OVERALL ASSESSMENT:
+   Category                          Points
+   CSC/CSU Descriptions:                2 of  2
+   Class Descriptions:                  3 of  3
+   Interface Descriptions:              1 of  3
+   Data structure Descriptions:         1 of  1
+   Design diagrams:                     4 of  4
+   Database design/descriptions:        2 of  2
+                                     ===========
+   Subtotal                            13 of 15
+   ------------------------------------------------------
+   Total Percentage:  13/15 = 86.6% which is a B
+
+Overall Assessment
+
+Overall Rating: Good to Very Good Detailed SDD
+
+The detailed SDD is well organized, technically informative, and provides a
+substantial refinement of the architectural design.  It documents concrete
+classes, API contracts, database entities, validation rules, security
+mechanisms, and software interactions.
+
+The strongest aspect of the overall document is the distinction between
+conceptual architectural components and the actual implementation.  The
+design correctly recognizes that several architectural components are
+implemented as functions within larger source modules rather than as
+independent classes.
+
+The primary weaknesses are incomplete realization of several architectural
+decisions, limited detailed treatment of frontend behavior, insufficient
+specification of important algorithms, and some diagrams that remain closer
+to architectural than detailed design.
+
+The detailed design demonstrates strong documentation skills, clear interface
+definitions, appropriate data modeling, and good consistency with the core
+architectural design.
+
+Its strongest sections are the REST Endpoint Contracts, ORM Class
+Descriptions, Data Structure Descriptions, and detailed sequence diagrams.
+
+The most important improvements are:
+   - Expand detailed descriptions of frontend and backend functions.
+   - Provide more complete algorithms and behavioral specifications.
+   - Strengthen error handling, concurrency, and transaction design.
+
+Overall, this is a strong detailed-design submission for the implemented
+prototype.  However, it does not fully realize the modular architecture
+originally proposed.  Resolving those differences and expanding behavioral
+specifications would make the document more effective as a complete,
+implementation-ready detailed Software Design Description.
+
+
+Very good work though!
