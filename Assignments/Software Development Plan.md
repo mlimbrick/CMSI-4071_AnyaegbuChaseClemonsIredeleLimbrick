@@ -44,4 +44,4 @@ The [original task/resource table](Campus_Marketplace_Requirements_and_Initial_S
 
 ### 4.4.3 Class schedule
 
-The proposal was planned for Weeks 2–3, requirements and the initial schedule for Week 5, the completed plan for Week 7, architectural design for Week 10, detailed design and review for Weeks 12–14, and the final presentation for Week 15. Week 16 is final code freeze and SDL delivery. The repo preserves written status reports from Weeks 7, 9, 11, and 13–14.
+The proposal was planned for Weeks 2–3, requirements and the initial schedule for Week 5, the completed plan for Week 7, architectural design for Week 10, detailed design and review for Weeks 12–14, and the final presentation for Week 15. Week 16 is final code freeze and SDL delivery. The repo preserves written status reports from Weeks 7, 9, 11, 13, and 15.

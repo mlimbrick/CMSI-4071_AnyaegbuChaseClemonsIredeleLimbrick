@@ -26,6 +26,6 @@ Follow the [installation guide and user manual](campus-marketplace/README.md) to
 | 6.0 Architectural and detailed design | [Architectural SDD](Assignments/m4rk3t_design_document.pdf), [detailed SDD](Assignments/Campus_Marketplace_Detailed_SDD_Final.pdf), and [final implementation notes](Assignments/Final%20Delivery%20Report.md#as-built-design) |
 | 10.0 Unit and integration testing | [Test plans and requirements trace](Assignments/Testing.md) |
 | Final user manual | [Build, install, and run instructions](campus-marketplace/README.md) |
-| Project poster and written status reports | [Poster](Assignments/Limbrick_Marleena_m4rk3t.pdf) and [Weeks 7, 9, 11, and 13–14 reports](Assignments/Status%20Reports) |
+| Project poster, presentation, and written status reports | [Poster](Assignments/Limbrick_Marleena_m4rk3t.pdf), [Poster Night slides](Assignments/m4rk3t%20Presentation%20-%20Group%202.pdf), and [Weeks 7, 9, 11, 13, and 15 reports](Assignments/Status%20Reports) |
 
-The repository contains the proposal deck and project poster. Separate alpha/beta and final presentation decks or recordings were not located. The user manual provides a repeatable demonstration of the delivered workflows.
+The user manual provides a repeatable demonstration of the delivered workflows.

@@ -6,10 +6,10 @@ m4rk3t connects LMU students with student-run businesses. Customers can search f
 
 The instructions below use macOS or Linux. Use Python 3.12, Node.js 22.12 or later with npm, Git, and a current web browser. Run `python3.12 --version`, `node --version`, `npm --version`, and `git --version` in Terminal to check your installations. The setup downloads dependencies from PyPI and npm. It uses a local SQLite database and a single server.
 
-1. Open Terminal and clone the app branch. If you already have the repository and are on `codex/render-deployment`, go directly to the `campus-marketplace` directory.
+1. Open Terminal and clone the app branch. If you already have the repository and are on `main`, go directly to the `campus-marketplace` directory.
 
    ```bash
-   git clone --branch codex/render-deployment https://github.com/mlimbrick/CMSI-4071_AnyaegbuChaseClemonsIredeleLimbrick.git
+   git clone --branch main https://github.com/mlimbrick/CMSI-4071_AnyaegbuChaseClemonsIredeleLimbrick.git
    cd CMSI-4071_AnyaebguChaseClemonsIredeleLimbrick/campus-marketplace
    ```
 
